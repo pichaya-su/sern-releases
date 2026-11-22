@@ -39,6 +39,7 @@ my-plugin/
    | `commit` | right-click a commit in History; the palette while a commit is open | plus `commit` |
    | `branch` | right-click a branch in the sidebar (never the palette) | plus `targetBranch` |
    | `file` | right-click changed files; the palette while a file is selected | plus `files` |
+   | `pull` | right-click a pull request in the sidebar; the palette while one is shown | plus `pull`: `{ number, title, author, url, head, base, draft }` |
 
 2. **The smallest set of permissions.** Each one is shown to the user before install:
 
@@ -91,7 +92,8 @@ Validation rules. A manifest that breaks any of these is refused at install:
 | `permissions` | Optional. Each one of `repo`, `git`, `actions`, `scripts`, `network`, `open-url`, `clipboard`; an unknown name refuses the whole manifest. |
 | `scripts` | Required with the `scripts` permission, and only allowed with it. An object of up to 20 names and paths: `{ "build": "scripts/build.ps1" }`. A script that runs as administrator is an object instead: `{ "setup": { "path": "scripts/setup.ps1", "admin": true } }`. Names match `^[A-Za-z0-9][\w.-]*$`. Paths are relative to the plugin's folder (`/` or `\`), with no `..`, no drive and no `:`, and end in `.ps1`, `.bat` or `.cmd`. The files must exist when the script runs. |
 | `network` | Required with the `network` permission, and only allowed with it. A list of up to 20 lowercase hosts: either exact (`"api.github.com"`) or `"*.example.com"`, which matches every subdomain but not `example.com` itself. No scheme, port or path. `"*.com"` and `"localhost"` are refused. List the fewest hosts that work. |
-| `contributes.commands` | Optional, at most 50. Each `id` matches `^[A-Za-z0-9][\w.-]*$` (at most 64 characters, no duplicates). Each `title` is non-empty, at most 80 characters, and written as an action ("Copy commit link"). `scope` is one of `app`, `new-tab`, `repo`, `commit`, `branch`, `file`. |
+| `contributes.settings` | Optional. Up to 20 form fields, exactly like `sern.ui.form`'s `fields` (section 5), except that `password` is refused. The user fills them in Settings → Plugins → **Settings…**; read them with `sern.settings.get()`. |
+| `contributes.commands` | Optional, at most 50. Each `id` matches `^[A-Za-z0-9][\w.-]*$` (at most 64 characters, no duplicates). Each `title` is non-empty, at most 80 characters, and written as an action ("Copy commit link"). `scope` is one of `app`, `new-tab`, `repo`, `commit`, `branch`, `file`, `pull`. Optional `key` is a shortcut: `Ctrl+Alt+` (and maybe `Shift+`) then one letter or digit, like `"Ctrl+Alt+J"`; no Shift with a digit, and no two commands with the same one. Anything else (`Ctrl+J`, `Alt+J`, F-keys) is refused, because those belong to SERN. |
 
 Package limits: at most 2000 files and 50 MB unpacked, and `main.js` with the files it requires at most 5 MB.
 
@@ -121,7 +123,7 @@ Template:
 // <Plugin name>: <one line on what it does>.
 
 sern.commands.register("do-thing", async (ctx) => {
-  // ctx: { scope, repo: { root, name }, branch, head, commit?, targetBranch?, files? }
+  // ctx: { scope, repo: { root, name }, branch, head, commit?, targetBranch?, files?, pull? }
   const answer = await sern.ui.prompt({ title: "Do the thing", label: "Value", placeholder: "…" });
   if (answer === null) return; // the user cancelled: do nothing, show nothing
   // … work …
@@ -232,10 +234,19 @@ with an `Error` whose message explains why.
 - `sern.storage.get(key)`, `.set(key, value)`, `.delete(key)`:
   - Stores JSON values, kept across restarts. `get` of a missing key resolves to `null`.
   - The total is at most 256 KB per plugin; keys are at most 200 characters.
-- `sern.events.on("repoOpened" | "repoChanged", listener)` returns `{ dispose() }`:
+- `sern.events.on(event, listener)` returns `{ dispose() }`:
   - `repoOpened` gets `{ root, name }`. It also fires when the user switches to another repository's tab.
   - `repoChanged` gets `{ worktree, refs }`. It also fires after your own git commands, so don't run git
     unconditionally inside it, or you'll loop.
+  - `committed` gets `{ id, message, amend, branch }` after a commit made in the commit box.
+  - `pushed` gets `{ root }` after a push from SERN succeeds (pushes from the git console don't count).
+  - `branchSwitched` gets `{ from, to }` when the current branch changes, however it was switched; `null` means
+    a detached HEAD. Prefer it to watching `repoChanged` for branch changes.
+  - `settingsChanged` gets the plugin's settings by field id after the user saves them.
+  - All but `settingsChanged` are about the open repository.
+- `sern.settings.get()` resolves to the values of the manifest's `contributes.settings` by field id: what the
+  user saved, or each field's `value`. Use settings for things the user sets once (a site, a default project)
+  instead of writing a "Configure…" command. Never for tokens: those go in `sern.secrets`.
 
 Every dialog title shows `· <plugin name>` after your title. Dialogs from plugins are queued and open one at a
 time.
@@ -249,6 +260,10 @@ time.
 | `sern.repo.log({ limit?, all?, path? })` | `Commit[]`, newest first. `limit` is an integer from 1 to 1000 (default 50). |
 | `sern.repo.commit(id)` | `{ message, files: [{ path, origPath, kind, added, removed }] }` |
 | `sern.repo.remoteUrl(name = "origin")` | the URL as a string, or `null` if there's no such remote |
+| `sern.repo.diff({ commit?, staged?, path? })` | the diff as git prints it: a commit's changes with `commit`, else the unstaged changes (staged with `staged: true`; untracked files aren't in it). `path` limits it to a file or folder. |
+| `sern.repo.readFile(path, rev = "HEAD")` | the file's text at that commit, branch or tag, or `null` if it isn't there |
+
+Reading a diff or a file needs only `repo`: don't ask for `git` just to run `git diff` or `git show`.
 
 `Commit` is `{ id, parents, authorName, authorEmail, time /* unix seconds */, refs, summary }`.
 
@@ -345,7 +360,32 @@ that by name. To run a script that comes with the plugin, use the `scripts` perm
   what the user typed. It fills the box again after each commit, so set it once per branch, not after every commit.
 - While the summary is the template's, writing the message with AI keeps the summary and writes the AI's message
   into the description.
-- Typical use: listen to `repoOpened` and `repoChanged` (with `refs: true`), and set it when the branch changes.
+- Typical use: listen to `repoOpened` and `branchSwitched`, and set it for the current branch.
+
+### Commit checks (no permission needed)
+
+`sern.commit.onBeforeCommit(check)` runs `check({ message, amend, branch, files })` before each commit made in the
+commit box; `files` are the staged paths. Return a reason (text) to stop the commit, or nothing to let it go.
+
+- SERN shows the reason with your plugin's name and a **Commit anyway** button, so it's advice the user can
+  override, not a lock.
+- A check that throws or takes more than 10 seconds doesn't stop the commit. Keep checks quick; a network call
+  in one delays every commit.
+- Commits from the git console or `sern.git.run` aren't checked.
+- Returns `{ dispose() }`.
+
+### History badges (no permission needed; links need `open-url`)
+
+`sern.history.onBadges(provider)` returns `{ dispose() }`. SERN calls `provider(commits)` with the commits History
+loads (`Commit[]`, up to 300 at a time, each commit only once) and shows what it returns:
+`{ [commitId]: badge | badge[] }`, where a badge is `{ label, title?, url?, tone? }`.
+
+- `label` is at most 40 characters (cut if longer). `tone` is `neutral` (default), `info`, `success`, `warn` or
+  `error`. `url` (http/https) opens when the badge is clicked, only with the `open-url` permission.
+- At most 3 badges per commit from one plugin; ids not in `commits` are ignored.
+- The provider may be async. Batch web requests (one search for all the keys in `commits`), not one per commit.
+- Call `sern.history.refreshBadges()` when what the badges show has changed (after signing in, after settings
+  change): SERN drops them and asks again.
 
 ### Secrets (no permission needed)
 
@@ -427,7 +467,7 @@ Never send repository data to a host the user wouldn't expect from the plugin's 
 
 ## 6. Handling context safely
 
-- `ctx.commit`, `ctx.targetBranch` and `ctx.files` exist **only** for their scope. Check them before use.
+- `ctx.commit`, `ctx.targetBranch`, `ctx.files` and `ctx.pull` exist **only** for their scope. Check them before use.
 - `ctx.branch` is `null` when HEAD is detached; `ctx.head` is `null` in a repository with no commits yet.
 - `ctx.targetBranch` can be a remote branch like `"origin/feature"`. Use `(await sern.repo.refs()).remotes` to
   tell which part is the remote.
@@ -490,8 +530,9 @@ sern.commands.register("tag", async (ctx) => {
 
 ## 9. How the user installs and tests it
 
-1. SERN → **Settings → Plugins → From folder…** and pick the plugin folder. SERN copies it, so after editing,
-   install it again (same `id` = update).
+1. SERN → **Settings → Plugins → From folder…** and pick the plugin folder. The plugin runs from that folder and
+   starts over with the latest code whenever SERN gets focus: save, switch to SERN, try it. An edit to the
+   manifest that asks for more permissions turns it off until the user reviews them.
 2. To share it, make a `.sernx` file in one of two ways:
    - **Settings → Plugins → Package folder…**
    - Without SERN:
@@ -504,8 +545,7 @@ sern.commands.register("tag", async (ctx) => {
 
    Users install it by double-clicking it, with **Install .sernx…**, or with **From link…** (an https URL).
 3. Approve the permissions dialog. For `network`, it lists every host.
-4. The plugin card shows **On**, **Failed** with the reason, or the last uncaught error. Use the restart button
-   after reinstalling.
+4. The plugin card shows **On**, **Failed** with the reason, or the last uncaught error.
 5. Try each command from where its scope puts it (see section 2).
 
 You can unit-test plugin logic without SERN by defining a fake `sern` global in Node or Bun before loading

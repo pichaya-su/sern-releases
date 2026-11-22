@@ -15,7 +15,7 @@ declare const exports: any;
 declare const module: { exports: any };
 
 declare namespace Sern {
-  type Scope = "app" | "new-tab" | "repo" | "commit" | "branch" | "file";
+  type Scope = "app" | "new-tab" | "repo" | "commit" | "branch" | "file" | "pull";
   type ChangeKind = "added" | "modified" | "deleted" | "renamed" | "copied" | "typechange" | "untracked" | "conflicted";
 
   interface Commit {
@@ -45,6 +45,19 @@ declare namespace Sern {
     targetBranch?: string;
     /** scope "file": repository-relative paths. */
     files?: string[];
+    /** scope "pull": the pull request. `head` is the branch it comes from, `base` the one it merges into. */
+    pull?: { number: number; title: string; author: string; url: string; head: string; base: string; draft: boolean };
+  }
+
+  /** A label on a commit in History (sern.history.onBadges). */
+  interface Badge {
+    /** At most 40 characters; longer ones are cut. */
+    label: string;
+    /** Shown on hover. */
+    title?: string;
+    /** Opened in the browser when clicked; needs the "open-url" permission (ignored without it). http or https. */
+    url?: string;
+    tone?: "neutral" | "info" | "success" | "warn" | "error";
   }
 
   interface Status {
@@ -88,12 +101,30 @@ declare namespace Sern {
     tone?: "primary" | "danger";
   }
 
-  type Event = "repoOpened" | "repoChanged";
+  type Event = keyof EventPayloads;
   interface EventPayloads {
     /** A repository is shown: opened, or its tab switched to. */
     repoOpened: { root: string; name: string };
     /** worktree: files or the index changed; refs: branches, tags or HEAD changed. */
     repoChanged: { worktree: boolean; refs: boolean };
+    /** A commit was made in the commit box of the open repository. `branch` is null when HEAD is detached. */
+    committed: { id: string; message: string; amend: boolean; branch: string | null };
+    /** A push from SERN (not the git console) succeeded in the open repository. */
+    pushed: { root: string };
+    /** The open repository's current branch changed, however it was switched. null: detached HEAD. */
+    branchSwitched: { from: string | null; to: string | null };
+    /** The user saved this plugin's settings; the values by field id, as sern.settings.get gives them. */
+    settingsChanged: Record<string, string | string[] | number | boolean | null>;
+  }
+
+  /** What a commit check (sern.commit.onBeforeCommit) is asked about. */
+  interface CommitCheck {
+    message: string;
+    amend: boolean;
+    /** null when HEAD is detached. */
+    branch: string | null;
+    /** The staged paths, repository-relative. */
+    files: string[];
   }
 
   /** One field of a form dialog. Its value comes back under `id`. */
@@ -194,6 +225,13 @@ declare const sern: {
     /** Newest first; `all` includes every branch; `path` limits it to commits that changed that file. */
     log(options?: { limit?: number; all?: boolean; path?: string }): Promise<Sern.Commit[]>;
     commit(id: string): Promise<Sern.CommitDetails>;
+    /**
+     * A diff as git prints it: a commit's changes with `commit`, else the unstaged changes (staged ones with
+     * `staged: true`; untracked files aren't in it). `path` limits it to one file or folder.
+     */
+    diff(options?: { commit?: string; staged?: boolean; path?: string }): Promise<string>;
+    /** A file's text at `rev` ("HEAD" by default; a commit, branch or tag), or null if it isn't there. */
+    readFile(path: string, rev?: string): Promise<string | null>;
     /** The remote's URL, or null if there's no such remote. */
     remoteUrl(name?: string): Promise<string | null>;
     /** Opens the repository at `path` in SERN (in its tab, if it's open already), e.g. one picked in a form's "repo" field. */
@@ -262,6 +300,29 @@ declare const sern: {
      * AI keeps it and puts the AI's message in the description. null clears it.
      */
     setTemplate(template: { summary: string; body?: string } | null): Promise<void>;
+    /**
+     * Checks each commit made in the commit box before it's made. Return a reason (text) to stop it, which
+     * SERN shows with the plugin's name and a "Commit anyway" button; return nothing to let it go ahead. A check
+     * that throws, or takes over 10 seconds, doesn't stop the commit (an error is shown in Settings → Plugins).
+     */
+    onBeforeCommit(check: (commit: Sern.CommitCheck) => string | null | undefined | void | Promise<string | null | undefined | void>): { dispose(): void };
+  };
+  /** Labels on commits in History. No permission needed (a badge's link needs "open-url"). */
+  history: {
+    /**
+     * SERN calls `provider` with the commits History loads (up to 300 at a time), once per commit, and shows the
+     * badges it returns by commit id: at most 3 per commit. Return {} or nothing for none.
+     */
+    onBadges(
+      provider: (commits: Sern.Commit[]) => Record<string, Sern.Badge | Sern.Badge[]> | null | undefined | void | Promise<Record<string, Sern.Badge | Sern.Badge[]> | null | undefined | void>,
+    ): { dispose(): void };
+    /** Drops this plugin's badges and asks again about the commits shown, e.g. after the user signs in. */
+    refreshBadges(): Promise<void>;
+  };
+  /** What the user set for the fields in the manifest's "contributes.settings" (Settings → Plugins → Settings…). */
+  settings: {
+    /** The values by field id; a field the user never saved has its "value" from the manifest. */
+    get(): Promise<Record<string, string | string[] | number | boolean | null>>;
   };
   /** Values kept in the Windows Credential Manager, for tokens and passwords. Removed on uninstall. */
   secrets: {

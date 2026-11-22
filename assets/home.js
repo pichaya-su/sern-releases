@@ -11,6 +11,7 @@ const MONO_UI = '"JetBrains Mono", "Cascadia Mono", Consolas, monospace';
 const SAIRA = '"Saira", "Segoe UI Variable Text", "Segoe UI", sans-serif';
 const RAJDHANI = '"Rajdhani", "Segoe UI", sans-serif';
 const ARCHIVO = '"Archivo", "Segoe UI", sans-serif';
+const INTER = '"Inter", "Segoe UI Variable Text", "Segoe UI", sans-serif';
 
 /**
  * The released themes as Settings → Appearance groups them, with their tokens from the app's
@@ -73,6 +74,22 @@ const THEMES = [
       text: "#1d1a24", muted: "#4a4652", accent: "#9e3a06", accentFg: "#fffaf2",
       lanes: ["#9e3a06", "#1f6f8b", "#a3324e", "#5a4fb5", "#6e6000", "#2a7a5b", "#b5367f", "#4d5a6b"],
       font: SAIRA, corners: 1.6,
+    },
+  ],
+  [
+    {
+      id: "chassis", name: "Chassis Light", hint: "Aluminium casing, signal orange keys",
+      bg: "#ebebe7", surface: "#f4f4f1", sidebar: "#e2e2de", frame: "#c8c8c3", border: "#c9c9c4",
+      text: "#121212", muted: "#484845", accent: "#ff5000", accentFg: "#121212",
+      lanes: ["#121212", "#1f5fff", "#008c47", "#8c3cff", "#00849a", "#9a7000", "#d6246e", "#617400"],
+      font: INTER,
+    },
+    {
+      id: "chassis-black", name: "Chassis Black", hint: "Black anodized, signal orange keys",
+      bg: "#1b1b1b", surface: "#202020", sidebar: "#151515", frame: "#090909", border: "#2e2e2e",
+      text: "#efefea", muted: "#a8a8a3", accent: "#ff5a1a", accentFg: "#0d0d0d",
+      lanes: ["#ecece8", "#4d82ff", "#22c265", "#a77bff", "#2cc6d9", "#e8b73a", "#ff5c9a", "#a3b83a"],
+      font: INTER,
     },
   ],
   [

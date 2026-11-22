@@ -21,8 +21,10 @@ Double-click a `.sernx` file, or use **Settings → Plugins** (or the palette: "
 - **Install .sernx…**: a `.sernx` file. A plain `.zip` of the plugin folder works too.
 - **From link…**: an `https://` link to a `.sernx` or `.zip`, up to 20 MB. A GitHub "Download ZIP" link works
   too: the zip's top folder is skipped.
-- **From folder…**: copies a plugin folder, which is handy while writing one. Install it again after each change.
-  The copy leaves out `.git` and `node_modules`.
+- **From folder…**: for writing a plugin. It runs straight from that folder, and starts over with your latest
+  code each time SERN gets focus, so save and switch back to SERN. The plugin's card says which folder it runs
+  from. Uninstalling it leaves the folder alone. If an edit asks for more permissions, the plugin stays off until
+  you review them.
 
 Before installing, SERN shows the plugin's name, author, source and permissions. Installing a plugin with the
 same id again updates it. If the new version asks for more permissions, it stays off until you review them.
@@ -76,6 +78,7 @@ picks the plugin up the next time you switch to it.
 | `network` | The hosts the `network` permission may reach: `"api.github.com"`, or `"*.atlassian.net"` for any subdomain. Required with that permission, at most 20. |
 | `scripts` | The scripts the `scripts` permission may run, by name: `{ "build": "scripts/build.ps1" }`, or `{ "setup": { "path": "scripts/setup.ps1", "admin": true } }` for one that [runs as administrator](#running-a-script-as-administrator). `.ps1`, `.bat` or `.cmd` files in the plugin's folder. Required with that permission, at most 20. |
 | `contributes.commands` | Up to 50 commands, each with an `id`, a `title` and a `scope`. |
+| `contributes.settings` | Up to 20 [form fields](#form-dialogs) the user fills in under Settings → Plugins (see [Settings](#settings)). |
 
 A command's `scope` decides where it shows up, as for custom actions (`app` and `new-tab` are for plugins only):
 
@@ -87,6 +90,12 @@ A command's `scope` decides where it shows up, as for custom actions (`app` and 
 | `commit` | the commit's right-click menu in History, and the palette while a commit is open |
 | `branch` | the branch's right-click menu in the sidebar |
 | `file` | the right-click menu of changed files, and the palette while a file is selected |
+| `pull` | a pull request's right-click menu in the sidebar, and the palette while one is shown |
+
+A command can also have a keyboard shortcut, `"key": "Ctrl+Alt+J"`. It works wherever the command shows up in the
+palette, also while typing. Shortcuts are always **Ctrl+Alt** (with Shift if you like) and a letter or digit:
+SERN's own shortcuts never use Alt, so a plugin can't take one of them. Shift doesn't go with a digit. If two
+plugins use the same shortcut, only one of them gets it. The palette and the plugin's card show it.
 
 ## The script
 
@@ -110,6 +119,7 @@ The handler gets what the command was run on:
 | `commit` | the commit (scope `commit`) |
 | `targetBranch` | the branch (scope `branch`) |
 | `files` | the selected paths (scope `file`) |
+| `pull` | the pull request (scope `pull`): `{ number, title, author, url, head, base, draft }` |
 
 If the handler throws, SERN shows the error.
 
@@ -176,13 +186,17 @@ esbuild src/main.ts --bundle --format=iife --outfile=main.js
 | `sern.ui.showOutput(title, text)` | |
 | `sern.storage.get(key)`, `.set(key, value)`, `.delete(key)`: JSON values, up to 256 KB in all | |
 | `sern.secrets.get(key)`, `.set(key, value)`, `.delete(key)`: text kept in the Windows Credential Manager, for tokens | |
-| `sern.events.on("repoOpened" \| "repoChanged", listener)` | |
+| `sern.events.on(event, listener)`: see [Events](#events) | |
+| `sern.settings.get()`: the values of the manifest's settings (see [Settings](#settings)) | |
 | `sern.repo.status()`, `.refs()`, `.log({ limit?, all?, path? })`, `.commit(id)`, `.remoteUrl(name?)` | `repo` |
+| `sern.repo.diff({ commit?, staged?, path? })`, `sern.repo.readFile(path, rev?)`: see [Reading diffs and files](#reading-diffs-and-files) | `repo` |
 | `sern.repo.open(path)`: opens that repository in SERN; `{ root, name }` | `repo` |
 | `sern.git.run(["tag", "v1.0"])`: `{ code, stdout, stderr }` | `git` |
 | `sern.actions.list()`: `[{ name }]`; `sern.actions.run(name)`: what the action printed (see below) | `actions` |
 | `sern.scripts.run(name, { args?, timeout?, show?, title? })`: runs one of the plugin's own scripts; `{ code, stdout, stderr }` (see below) | `scripts` |
 | `sern.commit.setTemplate({ summary, body? } \| null)`: pre-fills the commit message (see below) | |
+| `sern.commit.onBeforeCommit(check)`: can stop a commit (see [Checking commits](#checking-commits)) | |
+| `sern.history.onBadges(provider)`, `sern.history.refreshBadges()`: labels on commits (see [History badges](#history-badges)) | (`open-url` for links) |
 | `sern.http.fetch(url, { method?, headers?, body? })`: `{ status, ok, headers, body, json(), text() }` | `network` |
 | `sern.env.openUrl(url)`: http and https only | `open-url` |
 | `sern.clipboard.writeText(text)` | `clipboard` |
@@ -282,6 +296,104 @@ A plugin can't draw any other UI of its own.
 previous template, so it never replaces what the user typed, and fills it again after each commit. While the
 summary is the template's, ✨ (writing the message with AI) keeps it and writes the AI's message into the
 description. `setTemplate(null)` clears it; it's also dropped when another repository opens.
+
+### Checking commits
+
+`sern.commit.onBeforeCommit(check)` checks each commit made in the commit box before it's made. `check` gets
+`{ message, amend, branch, files }` (`files` are the staged paths) and returns a reason to stop the commit, or
+nothing to let it go ahead:
+
+```js
+sern.commit.onBeforeCommit(({ message }) => {
+  if (!/^[A-Z]+-\d+/.test(message)) return "Start the summary with the Jira issue, like ABC-123.";
+});
+```
+
+- SERN shows the reason with the plugin's name, and a **Commit anyway** button.
+- A check that throws, or takes more than 10 seconds, doesn't stop the commit. The error shows in Settings → Plugins.
+- Commits made elsewhere (the git console, `sern.git.run`) aren't checked.
+- It returns `{ dispose() }` to remove the check.
+
+### History badges
+
+`sern.history.onBadges(provider)` puts small labels on commits in History, beside the branch names, for example
+the Jira issue a commit mentions:
+
+```js
+sern.history.onBadges((commits) => {
+  const badges = {};
+  for (const c of commits) {
+    const key = c.summary.match(/\b[A-Z]+-\d+\b/)?.[0];
+    if (key) badges[c.id] = { label: key, title: `Open ${key}`, url: `https://acme.atlassian.net/browse/${key}`, tone: "info" };
+  }
+  return badges;
+});
+```
+
+- SERN calls `provider` with the commits History loads, up to 300 at a time, and asks about each commit only
+  once. It returns the badges by commit id: one badge or a list. It may be `async`, to call a web API.
+- A badge has a `label` (at most 40 characters), and maybe a `title` shown on hover, a `tone` (`neutral`, `info`,
+  `success`, `warn` or `error`) and a `url` opened when it's clicked. Links need the `open-url` permission and
+  are left out without it.
+- At most 3 badges per commit from each plugin.
+- `sern.history.refreshBadges()` drops the plugin's badges and asks again, for when what it knows changed
+  (say, after the user signed in). Restarting the plugin does the same.
+
+### Events
+
+`sern.events.on(event, listener)` returns `{ dispose() }`:
+
+| Event | When | Payload |
+|---|---|---|
+| `repoOpened` | a repository is shown: opened, or its tab switched to | `{ root, name }` |
+| `repoChanged` | files, the index, branches, tags or HEAD changed in the open repository, also after your own git commands | `{ worktree, refs }` |
+| `committed` | a commit was made in the commit box | `{ id, message, amend, branch }` |
+| `pushed` | a push from SERN succeeded (not one from the git console) | `{ root }` |
+| `branchSwitched` | the current branch changed, however it was switched | `{ from, to }` (null for a detached HEAD) |
+| `settingsChanged` | the user saved this plugin's [settings](#settings) | the values by field id |
+
+All but `settingsChanged` are about the open repository.
+
+### Settings
+
+A plugin can list form fields in its manifest as `contributes.settings`, like `sern.ui.form`'s fields. Its card
+in Settings → Plugins then has a **Settings…** button that shows them:
+
+```json
+"contributes": {
+  "settings": [
+    { "id": "site", "label": "Jira site", "placeholder": "acme.atlassian.net", "required": true },
+    { "id": "project", "label": "Default project", "value": "ABC" }
+  ]
+}
+```
+
+```js
+const { site, project } = await sern.settings.get();
+sern.events.on("settingsChanged", (values) => { /* … */ });
+```
+
+- `sern.settings.get()` gives every field's value by id: what the user saved, or the field's `value`.
+- Settings are kept as plain text, so `password` fields aren't allowed: ask for tokens with
+  `sern.ui.prompt({ secret: true })` and keep them in `sern.secrets`.
+- Uninstalling the plugin removes its settings.
+
+### Reading diffs and files
+
+With the `repo` permission, a plugin can read changes without being able to run git:
+
+```js
+const staged = await sern.repo.diff({ staged: true });           // what the next commit holds
+const commit = await sern.repo.diff({ commit: ctx.commit.id });  // a commit's changes
+const one = await sern.repo.diff({ path: "src/app.ts" });        // unstaged changes to one file
+const old = await sern.repo.readFile("package.json", "v1.0");    // a file at a tag; null if it wasn't there
+```
+
+- `diff` gives the text git prints. Without `commit` it's the unstaged changes, or the staged ones with
+  `staged: true`. Untracked files aren't in it.
+- `readFile` reads from git, at `rev` (`"HEAD"` by default): a commit, branch or tag. Paths are relative to the
+  repository.
+- No external diff programs or text conversion filters run. Output past 10 MB is cut.
 
 ### Running custom actions
 
@@ -463,6 +575,5 @@ the page has.
 ## Not built yet
 
 - views, panels and other UI of a plugin's own
-- keyboard shortcuts and settings for plugins
 - diff renderers and AI providers
 - update checks, a plugin list to browse, and signing

@@ -51,6 +51,10 @@ The Changes view (**Ctrl+1**) lists your changed files. Stage whole files, hunks
 to pick lines, and Shift+click for a range. Discarding works the same way, on files, hunks or lines. From the
 keyboard, move through files with ↑ and ↓, stage or unstage with Space, and discard with Delete.
 
+The button above the list shows the changes as a folder tree instead, where a folder's row stages, unstages or
+discards everything in it. Right-click selected files → **Export** to save a copy of them as they are now, as a
+folder or a .zip file.
+
 Write a summary (**Ctrl+Shift+M** jumps to it) and commit with **Ctrl+Enter**, or turn on amend to change the last
 commit instead. The commit button's menu also has **Commit & Push** and **Commit & Sync** (pull, then push), and
 **Ctrl+Shift+Enter** commits and pushes.
@@ -136,6 +140,9 @@ alone. Click a stash in the sidebar to browse its files (untracked ones too) and
 
 Fetch (**Ctrl+Shift+F**), pull (**Ctrl+Shift+P**) and push (**Ctrl+P**) show live progress, and push publishes a
 branch that isn't on the remote yet. Sign-in goes through Git Credential Manager.
+
+SERN also fetches on its own when you open or switch to a repository (unless it fetched within the interval) and
+then on a timer. Set the interval, or turn it off, under **Settings → General → Auto fetch**.
 
 - The arrow next to **Pull** picks, per repository, whether it merges or rebases your commits on top. Uncommitted
   changes are stashed and put back. A pull that conflicts stays in progress to resolve like a merge.
@@ -227,7 +234,7 @@ Manager.
 ## Appearance
 
 **Settings → Appearance** picks the theme: System (follows Windows), Light, Dark, Glass Light, Glass Dark,
-Telemetry Dark, Telemetry Light, Orbit Dark, Orbit Light, EDGERUNNERS or ENDFIELD. It also sets the interface size, the interface and
+Telemetry Dark, Telemetry Light, Orbit Dark, Orbit Light, Chassis Light, Chassis Black, EDGERUNNERS or ENDFIELD. It also sets the interface size, the interface and
 code fonts, and the code font size.
 
 ## Keyboard shortcuts
