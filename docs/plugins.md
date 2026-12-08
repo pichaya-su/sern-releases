@@ -5,11 +5,14 @@ A SERN plugin is a folder with a manifest (`sern-plugin.json`) and its JavaScrip
 right-click menus of commits, branches and changed files. Each plugin runs in its own sandbox and can only do
 what the user allowed when installing it.
 
-There are two examples:
+There are three examples:
 
 - [plugins/commit-link](plugins/commit-link) opens a commit or branch on GitHub, GitLab or Bitbucket.
 - [plugins/jira-issues](plugins/jira-issues) calls Jira's API to show the issues a commit mentions. It's split into
   several files.
+- [plugins/export-changes](plugins/export-changes) copies the changed files into a folder the user picks in its
+  settings. Its PowerShell script reads the settings as environment variables, and its card has **Preview…** and
+  **Open export folder** buttons (`settings` commands).
 
 Types for the API are in [plugins/sern.d.ts](plugins/sern.d.ts). To have an AI agent write a plugin, give it
 [plugins/PLUGIN_AGENT_GUIDE.md](plugins/PLUGIN_AGENT_GUIDE.md).
@@ -80,7 +83,7 @@ picks the plugin up the next time you switch to it.
 | `contributes.commands` | Up to 50 commands, each with an `id`, a `title` and a `scope`. |
 | `contributes.settings` | Up to 20 [form fields](#form-dialogs) the user fills in under Settings → Plugins (see [Settings](#settings)). |
 
-A command's `scope` decides where it shows up, as for custom actions (`app` and `new-tab` are for plugins only):
+A command's `scope` decides where it shows up, as for custom actions (`app`, `new-tab` and `settings` are for plugins only):
 
 | Scope | Shows up in |
 |---|---|
@@ -91,6 +94,7 @@ A command's `scope` decides where it shows up, as for custom actions (`app` and 
 | `branch` | the branch's right-click menu in the sidebar |
 | `file` | the right-click menu of changed files, and the palette while a file is selected |
 | `pull` | a pull request's right-click menu in the sidebar, and the palette while one is shown |
+| `settings` | a button on the plugin's card in Settings → Plugins, beside **Settings…**, while the plugin is on; not in the palette. It runs with or without a repository open, like `app`: for things like **Sign in…** and **Sign out**. It can't have a `key`. |
 
 A command can also have a keyboard shortcut, `"key": "Ctrl+Alt+J"`. It works wherever the command shows up in the
 palette, also while typing. Shortcuts are always **Ctrl+Alt** (with Shift if you like) and a letter or digit:
@@ -215,6 +219,7 @@ Dialogs from plugins show the plugin's name, and they open one at a time.
 | `select` | a dropdown of `options` (up to 2000); with more than 10 it gets a search box | the picked option's `value`; with `multiple: true`, a list of them |
 | `radio` | a row of choices from `options` (up to 20) | the picked option's `value`, or "" |
 | `checkbox` | a checkbox | true or false |
+| `folder` | a path box with a **Browse…** button that picks a folder | the folder's full path, or "" |
 | `repo` | a list of the git repositories in `folder`, with a search box on top (see below) | the picked repository's full path, or "" |
 | `info` | text between the fields | none |
 
@@ -363,7 +368,9 @@ in Settings → Plugins then has a **Settings…** button that shows them:
 "contributes": {
   "settings": [
     { "id": "site", "label": "Jira site", "placeholder": "acme.atlassian.net", "required": true },
-    { "id": "project", "label": "Default project", "value": "ABC" }
+    { "id": "project", "label": "Default project", "value": "ABC" },
+    { "id": "notify", "type": "checkbox", "label": "Notify on push", "value": true },
+    { "id": "exportTo", "type": "folder", "label": "Export folder" }
   ]
 }
 ```
@@ -425,6 +432,36 @@ const out = await sern.scripts.run("build", { args: ["--release"], timeout: 300 
 if (out.code !== 0) throw new Error(out.stderr || `build failed (${out.code})`);
 await sern.ui.showOutput("Build", out.stdout);
 ```
+
+To let the user choose what a script works on, such as a folder, give the plugin [settings](#settings). The script
+itself stays fixed; it gets every setting as an environment variable, `SERN_SETTING_` and the setting's id in
+capitals, with `-` as `_`:
+
+```json
+"contributes": { "settings": [
+  { "id": "out-dir", "type": "folder", "label": "Output folder", "required": true },
+  { "id": "clean", "type": "checkbox", "label": "Clean first" }
+] }
+```
+
+```powershell
+# scripts/build.ps1
+if (-not $env:SERN_SETTING_OUT_DIR) { throw "Choose an output folder in Settings → Plugins first." }
+if ($env:SERN_SETTING_CLEAN -eq "true") { Remove-Item "$env:SERN_SETTING_OUT_DIR\*" -Recurse }
+```
+
+```bat
+rem scripts/build.bat
+setlocal EnableDelayedExpansion
+if "!SERN_SETTING_OUT_DIR!"=="" exit /b 1
+```
+
+- Values are what `sern.settings.get()` gives: text as it is, a checkbox as `true` or `false`, a number as text,
+  a list (`multiple: true`) as JSON, and none as an empty variable.
+- **In batch files, read them as `!SERN_SETTING_X!` after `setlocal EnableDelayedExpansion`, never as `%SERN_SETTING_X%`.**
+  cmd reads a `%…%` value as part of the script, so a `"` and `&` in it runs what follows; `!…!` stays plain text.
+- The plugin can also read the settings itself and pass them as arguments:
+  `sern.scripts.run("build", { args: [(await sern.settings.get())["out-dir"]] })`.
 
 - Only the scripts listed in the manifest run, and only from the plugin's folder: the plugin passes a name, and SERN
   reads the path from the installed manifest itself.

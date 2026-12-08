@@ -1,7 +1,7 @@
 {
   "id": "sern.jira-issues",
   "name": "Jira issues",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Shows the Jira issues a commit mentions (like ABC-123), with their status, from your Atlassian site.",
   "author": "SERN",
   "sernApi": 2,
@@ -11,8 +11,8 @@
   "contributes": {
     "commands": [
       { "id": "show", "title": "Show Jira issues", "scope": "commit" },
-      { "id": "sign-in", "title": "Jira: sign in…", "scope": "repo" },
-      { "id": "sign-out", "title": "Jira: sign out", "scope": "repo" }
+      { "id": "sign-in", "title": "Sign in…", "scope": "settings" },
+      { "id": "sign-out", "title": "Sign out", "scope": "settings" }
     ]
   }
 }

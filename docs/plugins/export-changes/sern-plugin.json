@@ -1,0 +1,27 @@
+{
+  "id": "example.export-changes",
+  "name": "Export changes",
+  "version": "1.1.0",
+  "description": "Copies the files you changed into a folder you choose in its settings",
+  "author": "SERN",
+  "sernApi": 1,
+  "main": "main.js",
+  "permissions": ["scripts"],
+  "scripts": {
+    "export": "scripts/export.ps1",
+    "open-folder": "scripts/open-folder.ps1"
+  },
+  "contributes": {
+    "commands": [
+      { "id": "export", "title": "Export changed files", "scope": "repo" },
+      { "id": "preview", "title": "Preview…", "scope": "settings" },
+      { "id": "open-folder", "title": "Open export folder", "scope": "settings" }
+    ],
+    "settings": [
+      { "type": "info", "label": "The export script reads these as SERN_SETTING_OUT_DIR, SERN_SETTING_UNTRACKED and SERN_SETTING_PREFIX." },
+      { "id": "out-dir", "type": "folder", "label": "Export to", "required": true },
+      { "id": "untracked", "type": "checkbox", "label": "Include new files", "value": true },
+      { "id": "prefix", "label": "Folder name", "value": "changes", "hint": "Each export goes in a new folder: this name, then the date and time." }
+    ]
+  }
+}

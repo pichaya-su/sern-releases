@@ -15,7 +15,7 @@ declare const exports: any;
 declare const module: { exports: any };
 
 declare namespace Sern {
-  type Scope = "app" | "new-tab" | "repo" | "commit" | "branch" | "file" | "pull";
+  type Scope = "app" | "new-tab" | "repo" | "commit" | "branch" | "file" | "pull" | "settings";
   type ChangeKind = "added" | "modified" | "deleted" | "renamed" | "copied" | "typechange" | "untracked" | "conflicted";
 
   interface Commit {
@@ -150,6 +150,8 @@ declare namespace Sern {
         required?: boolean;
       }
     | { type: "checkbox"; id: string; label?: string; value?: boolean; hint?: string }
+    /** A path box with a Browse… button that picks a folder. Its value is the folder's full path, or "". */
+    | { type: "folder"; id: string; label?: string; value?: string; placeholder?: string; hint?: string; required?: boolean }
     /**
      * A list, with a search box on top, of the git repositories in `folder` (a full path; "~" is
      * the home folder) and the folders below it. Its value is the picked repository's full path, or "".

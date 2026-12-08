@@ -20,7 +20,7 @@ my-plugin/
   no `import`. There are no npm packages or Node modules; `require` only loads the plugin's own files.
 - The only way to do anything is the global **`sern`** object. Every `sern.*` call returns a Promise.
 - A plugin adds **commands**. A command appears in the palette or in a right-click menu, and runs your handler.
-  Plugins cannot add panels, views, buttons, keyboard shortcuts or settings pages. For input they get prompts,
+  Plugins cannot add panels, views or settings pages; the only buttons are `settings` commands on the plugin's card. For input they get prompts,
   choices, confirmations and **form dialogs** (dropdowns, text boxes, checkboxes and more; section 5), all drawn
   by SERN. There is no custom HTML.
 - It's shared as a **`.sernx` file**: a zip of the folder, with `sern-plugin.json` at the zip's root (or in one
@@ -33,13 +33,14 @@ my-plugin/
 
    | `scope` | Shows up in | Handler gets |
    |---|---|---|
-   | `app` | command palette, even with no repository open (sign in, settings…) | `repo`, `branch`, `head`; all `null` with no repository open |
+   | `app` | command palette, even with no repository open | `repo`, `branch`, `head`; all `null` with no repository open |
    | `new-tab` | new tab menu (+) and welcome page, after Open and Clone; command palette; even with no repository open (pick a repository, then `sern.repo.open`) | as `app` |
    | `repo` (default) | repository menu, command palette | `repo`, `branch`, `head` |
    | `commit` | right-click a commit in History; the palette while a commit is open | plus `commit` |
    | `branch` | right-click a branch in the sidebar (never the palette) | plus `targetBranch` |
    | `file` | right-click changed files; the palette while a file is selected | plus `files` |
    | `pull` | right-click a pull request in the sidebar; the palette while one is shown | plus `pull`: `{ number, title, author, url, head, base, draft }` |
+   | `settings` | a button on the plugin's card in Settings → Plugins (sign in, sign out, test connection…); never the palette, no `key` | as `app` |
 
 2. **The smallest set of permissions.** Each one is shown to the user before install:
 
@@ -93,7 +94,7 @@ Validation rules. A manifest that breaks any of these is refused at install:
 | `scripts` | Required with the `scripts` permission, and only allowed with it. An object of up to 20 names and paths: `{ "build": "scripts/build.ps1" }`. A script that runs as administrator is an object instead: `{ "setup": { "path": "scripts/setup.ps1", "admin": true } }`. Names match `^[A-Za-z0-9][\w.-]*$`. Paths are relative to the plugin's folder (`/` or `\`), with no `..`, no drive and no `:`, and end in `.ps1`, `.bat` or `.cmd`. The files must exist when the script runs. |
 | `network` | Required with the `network` permission, and only allowed with it. A list of up to 20 lowercase hosts: either exact (`"api.github.com"`) or `"*.example.com"`, which matches every subdomain but not `example.com` itself. No scheme, port or path. `"*.com"` and `"localhost"` are refused. List the fewest hosts that work. |
 | `contributes.settings` | Optional. Up to 20 form fields, exactly like `sern.ui.form`'s `fields` (section 5), except that `password` is refused. The user fills them in Settings → Plugins → **Settings…**; read them with `sern.settings.get()`. |
-| `contributes.commands` | Optional, at most 50. Each `id` matches `^[A-Za-z0-9][\w.-]*$` (at most 64 characters, no duplicates). Each `title` is non-empty, at most 80 characters, and written as an action ("Copy commit link"). `scope` is one of `app`, `new-tab`, `repo`, `commit`, `branch`, `file`, `pull`. Optional `key` is a shortcut: `Ctrl+Alt+` (and maybe `Shift+`) then one letter or digit, like `"Ctrl+Alt+J"`; no Shift with a digit, and no two commands with the same one. Anything else (`Ctrl+J`, `Alt+J`, F-keys) is refused, because those belong to SERN. |
+| `contributes.commands` | Optional, at most 50. Each `id` matches `^[A-Za-z0-9][\w.-]*$` (at most 64 characters, no duplicates). Each `title` is non-empty, at most 80 characters, and written as an action ("Copy commit link"). `scope` is one of `app`, `new-tab`, `repo`, `commit`, `branch`, `file`, `pull`, `settings`. Optional `key` is a shortcut: `Ctrl+Alt+` (and maybe `Shift+`) then one letter or digit, like `"Ctrl+Alt+J"`; no Shift with a digit, and no two commands with the same one. Anything else (`Ctrl+J`, `Alt+J`, F-keys) is refused, because those belong to SERN. |
 
 Package limits: at most 2000 files and 50 MB unpacked, and `main.js` with the files it requires at most 5 MB.
 

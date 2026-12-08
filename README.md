@@ -18,7 +18,7 @@ publishing a release updates the site.
 - [docs/plugins/PLUGIN_AGENT_GUIDE.md](docs/plugins/PLUGIN_AGENT_GUIDE.md): the API reference. Give it to an AI agent
   to have it write a plugin.
 - [docs/plugins/sern.d.ts](docs/plugins/sern.d.ts): TypeScript types for the API.
-- Examples: [commit-link](docs/plugins/commit-link), [jira-issues](docs/plugins/jira-issues) and
+- Examples: [commit-link](docs/plugins/commit-link), [export-changes](docs/plugins/export-changes), [jira-issues](docs/plugins/jira-issues) and
   [run-script](docs/plugins/run-script).
 
 ## License

@@ -12,7 +12,7 @@ const PAGES = {
 };
 
 /** The example plugins in docs/plugins, in the order the plugin guide introduces them. */
-const EXAMPLES = ["commit-link", "jira-issues", "run-script"];
+const EXAMPLES = ["commit-link", "export-changes", "jira-issues", "run-script"];
 
 /** Where a command shows up, by its scope (as in docs/plugins.md). */
 const SCOPES = {
